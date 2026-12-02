@@ -4,6 +4,7 @@ import logging
 from asyncio import Lock
 from dataclasses import dataclass
 
+from homeassistant.components import persistent_notification
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
@@ -11,6 +12,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .api import (
+    API_ERROR_MESSAGES,
     GowaApiError,
     GowaAuthError,
     GowaClient,
@@ -20,6 +22,15 @@ from .api import (
 from .const import DOMAIN, ISSUE_CONNECTION, UPDATE_INTERVAL
 
 _LOGGER = logging.getLogger(__name__)
+
+_HEALTH_ERROR_MESSAGES = {
+    **API_ERROR_MESSAGES,
+    "not_logged_in": "The WhatsApp account is not logged in.",
+    "disconnected": "The WhatsApp account is disconnected.",
+    "authentication_failed": "GOWA rejected the API credentials.",
+    "unreachable": "GOWA could not be reached.",
+    "api_error": "GOWA returned an unexpected API response.",
+}
 
 
 @dataclass(frozen=True)
@@ -35,6 +46,21 @@ class GowaHealth:
     @property
     def healthy(self) -> bool:
         return self.status == "healthy"
+
+    @property
+    def problem(self) -> str | None:
+        """Return the reason for the connection repair, or None after recovery."""
+        if not self.healthy:
+            return self.status
+        if self.account_error:
+            return self.account_error
+        if self.session is None:
+            return "api_error"
+        if not self.session.logged_in:
+            return "not_logged_in"
+        if not self.session.connected:
+            return "disconnected"
+        return None
 
 
 class GowaCoordinator(DataUpdateCoordinator[GowaHealth]):
@@ -57,6 +83,7 @@ class GowaCoordinator(DataUpdateCoordinator[GowaHealth]):
         locks = hass.data.setdefault(DOMAIN, {}).setdefault("send_locks", {})
         self.send_lock = locks.setdefault(entry.entry_id, Lock())
         self.server_version: str | None = None
+        self._notification_status: str | None = None
         devices = dr.async_get(hass)
         if (
             device := devices.async_get_device_by_identifier(
@@ -93,9 +120,11 @@ class GowaCoordinator(DataUpdateCoordinator[GowaHealth]):
                 health = GowaHealth(True, True, "healthy", session)
 
         issue_id = f"{ISSUE_CONNECTION}_{self.entry.entry_id}"
-        session = health.session
-        if health.healthy and session and session.connected and session.logged_in:
+        status = health.problem
+        if status is None:
             ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+            persistent_notification.async_dismiss(self.hass, f"{DOMAIN}_{issue_id}")
+            self._notification_status = None
         else:
             ir.async_create_issue(
                 self.hass,
@@ -104,17 +133,20 @@ class GowaCoordinator(DataUpdateCoordinator[GowaHealth]):
                 is_fixable=False,
                 severity=ir.IssueSeverity.WARNING,
                 translation_key=ISSUE_CONNECTION,
-                translation_placeholders={
-                    "status": health.account_error
-                    or (
-                        "not_logged_in"
-                        if session and not session.logged_in
-                        else "disconnected"
-                        if session and not session.connected
-                        else health.status
-                    )
-                },
+                translation_placeholders={"status": status},
             )
+            if status != self._notification_status:
+                persistent_notification.async_create(
+                    self.hass,
+                    f"{_HEALTH_ERROR_MESSAGES.get(status, 'GOWA needs attention.')} "
+                    "WhatsApp notifications may not be available.\n\n"
+                    "Check [Repairs](/config/repairs) and the GOWA server. "
+                    "Manage WhatsApp pairing and login in GOWA, not Home Assistant. "
+                    "This notification clears automatically after recovery.",
+                    title=f"GOWA needs attention — {self.entry.title}",
+                    notification_id=f"{DOMAIN}_{issue_id}",
+                )
+                self._notification_status = status
         return health
 
     def _update_version(self, version: str) -> None:

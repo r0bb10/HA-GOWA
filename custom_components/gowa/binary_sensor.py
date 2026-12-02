@@ -33,10 +33,6 @@ class GowaHealthSensor(GowaEntity, BinarySensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, str | None]:
         health = self.coordinator.data
-        return {
-            "reason": None
-            if health and health.healthy
-            else health.status
-            if health
-            else "unknown"
-        }
+        if health is None:
+            return {"reason": "unknown"}
+        return {"reason": None if health.healthy else health.status}

@@ -14,7 +14,7 @@ def normalize_country(value: str) -> str:
 
 
 def normalize_phone(value: str, country: str = "") -> str:
-    """Return an E.164 numeric string, suitable for the tested GOWA endpoint."""
+    """Return an E.164 number without the leading plus sign."""
     if not isinstance(value, str) or not re.fullmatch(
         r"\+?[0-9 ()\-.]+", value.strip()
     ):

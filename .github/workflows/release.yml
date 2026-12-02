@@ -39,7 +39,6 @@ jobs:
       commit: ${{ steps.source.outputs.commit }}
       version: ${{ steps.metadata.outputs.version }}
       filename: ${{ steps.metadata.outputs.filename }}
-      name: ${{ steps.metadata.outputs.name }}
     steps:
       # Source
       - name: Check out source
@@ -120,7 +119,7 @@ jobs:
               name = manifest.get("name")
               if not isinstance(name, str) or not name.strip() or not name.isprintable():
                   raise ValueError("Manifest must contain a printable integration name")
-              return {"version": version, "component": component, "filename": filename, "name": name}
+              return {"version": version, "component": component, "filename": filename}
 
           def prepare_release(root, tag):
               metadata = validate_release(root, tag)
@@ -133,7 +132,7 @@ jobs:
           def main():
               metadata = prepare_release(Path.cwd(), os.environ["RELEASE_TAG"])
               with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-                  for key in ("version", "filename", "name", "component"):
+                  for key in ("version", "filename", "component"):
                       output.write(f"{key}={metadata[key]}\n")
 
           if __name__ == "__main__":

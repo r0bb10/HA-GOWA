@@ -27,7 +27,6 @@ class GowaNotifyEntity(GowaEntity, NotifyEntity):
 
     _attr_entity_category = None
     _attr_supported_features = NotifyEntityFeature.TITLE
-    _attr_translation_key = None
 
     def __init__(self, coordinator: GowaCoordinator, recipient: dict[str, Any]) -> None:
         super().__init__(coordinator, f"recipient_{recipient['id']}")

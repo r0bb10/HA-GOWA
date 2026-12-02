@@ -6,7 +6,7 @@ send_message:
           integration: gowa
     phone:
       required: true
-      example: "+393471234567"
+      example: "+12025550123"
       selector:
         text:
           type: tel

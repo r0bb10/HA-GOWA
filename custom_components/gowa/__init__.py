@@ -1,6 +1,7 @@
 """Home Assistant notifications and status through an existing GOWA server."""
 
 import probatio as vol
+from homeassistant.components import persistent_notification
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_PASSWORD, CONF_URL, CONF_USERNAME
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
@@ -70,8 +71,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: GowaConfigEntry) -> bool:
     """Connect without starting, pairing or modifying GOWA."""
-    # Migrate only our previous default name. Preserve user-defined names and
-    # all registered entity IDs, unique IDs, options and credentials.
+    # Migrate the old default name without changing entity IDs or custom names.
     if entry.title == "GOWA WhatsApp":
         hass.config_entries.async_update_entry(entry, title="GOWA")
     devices = dr.async_get(hass)
@@ -91,8 +91,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: GowaConfigEntry) -> bool
     coordinator = entry.runtime_data = GowaCoordinator(hass, entry, client)
     await coordinator.async_config_entry_first_refresh()
 
-    # Remove only this integration's deleted recipient entities. Names/numbers
-    # can change without changing the recipient's stable UUID or entity ID.
+    # Remove deleted recipients and retired diagnostics, preserving active IDs.
     registry = er.async_get(hass)
     valid_ids = {
         f"{entry.entry_id}_recipient_{recipient['id']}"
@@ -132,8 +131,11 @@ async def async_unload_entry(hass: HomeAssistant, entry: GowaConfigEntry) -> boo
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: GowaConfigEntry) -> None:
-    """Remove the corresponding health repair, never the GOWA device."""
+    """Clear the connection's repair and notification, never the GOWA device."""
     ir.async_delete_issue(hass, DOMAIN, f"{ISSUE_CONNECTION}_{entry.entry_id}")
+    persistent_notification.async_dismiss(
+        hass, f"{DOMAIN}_{ISSUE_CONNECTION}_{entry.entry_id}"
+    )
     hass.data.get(DOMAIN, {}).get("send_locks", {}).pop(entry.entry_id, None)
 
 

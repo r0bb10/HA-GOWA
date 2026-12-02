@@ -39,15 +39,18 @@ class GowaAccountSensor(GowaEntity, SensorEntity):
         return "ready" if session.connected else "disconnected"
 
     @property
-    def extra_state_attributes(self) -> dict:
+    def extra_state_attributes(self) -> dict[str, str | bool | None]:
         health = self.coordinator.data
         session = health.session if health else None
+        error = (
+            "unknown"
+            if health is None
+            else (health.account_error or (None if health.healthy else health.status))
+        )
         return {
             "paired_number": session.paired_number if session else None,
             "device_id": self.coordinator.client.device_id,
             "connected": session.connected if session else None,
             "logged_in": session.logged_in if session else None,
-            "error": health.account_error or (None if health.healthy else health.status)
-            if health
-            else "unknown",
+            "error": error,
         }

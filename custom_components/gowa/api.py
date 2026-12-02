@@ -8,6 +8,14 @@ from typing import Any
 import aiohttp
 from yarl import URL
 
+API_ERROR_MESSAGES = {
+    "AUTHENTICATION_ERROR": "The WhatsApp account is disconnected or not logged in.",
+    "CROSS_SITE_REQUEST_BLOCKED": "GOWA blocked access due to an origin restriction.",
+    "DEVICE_NOT_FOUND": "The selected GOWA device no longer exists.",
+    "DEVICE_MANAGER_UNAVAILABLE": "GOWA's device manager is unavailable.",
+    "WA_REACHOUT_TIMELOCK": "WhatsApp has restricted starting new chats.",
+}
+
 
 class GowaError(Exception):
     """A sanitized GOWA error safe to display in Home Assistant."""
@@ -31,20 +39,9 @@ class GowaApiError(GowaError):
     def __init__(self, *, status: int | None = None, code: str | None = None) -> None:
         self.status = status
         # Only known codes are exposed; upstream messages may contain private data.
-        reasons = {
-            "AUTHENTICATION_ERROR": (
-                "The WhatsApp account is disconnected or not logged in."
-            ),
-            "CROSS_SITE_REQUEST_BLOCKED": (
-                "GOWA blocked access due to an origin restriction."
-            ),
-            "DEVICE_NOT_FOUND": "The selected GOWA device no longer exists.",
-            "DEVICE_MANAGER_UNAVAILABLE": "GOWA's device manager is unavailable.",
-            "WA_REACHOUT_TIMELOCK": "WhatsApp has restricted starting new chats.",
-        }
-        self.code = code if code in reasons else None
+        self.code = code if code in API_ERROR_MESSAGES else None
         super().__init__(
-            reasons.get(self.code)
+            API_ERROR_MESSAGES.get(self.code)
             or (
                 f"GOWA rejected the request (HTTP {status})."
                 if status is not None
