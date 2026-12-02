@@ -14,6 +14,7 @@ from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
+from .alerts import alert_destinations, is_alert_destination
 from .api import (
     GowaAuthError,
     GowaClient,
@@ -23,6 +24,7 @@ from .api import (
     normalize_url,
 )
 from .const import (
+    CONF_ALERT_DESTINATIONS,
     CONF_DEFAULT_COUNTRY,
     CONF_DEVICE_ID,
     CONF_PERSON,
@@ -236,6 +238,7 @@ class GowaOptionsFlow(config_entries.OptionsFlow):
                 "edit_recipient",
                 "remove_recipient",
                 "settings",
+                "alerts",
             ],
         )
 
@@ -405,6 +408,53 @@ class GowaOptionsFlow(config_entries.OptionsFlow):
                     vol.Optional(
                         CONF_DEFAULT_COUNTRY, default=country
                     ): selector.TextSelector()
+                }
+            ),
+            errors=errors,
+        )
+
+    async def async_step_alerts(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Select independent destinations without changing WhatsApp recipients."""
+        selected = self.config_entry.options.get(CONF_ALERT_DESTINATIONS, [])
+        destinations = alert_destinations(self.hass)
+        for destination in selected:
+            if destination not in destinations and is_alert_destination(
+                self.hass, destination
+            ):
+                destinations[destination] = f"{destination} (unavailable)"
+        errors = {}
+        if user_input is not None:
+            selected = user_input.get(CONF_ALERT_DESTINATIONS, [])
+            if any(destination not in destinations for destination in selected):
+                errors[CONF_ALERT_DESTINATIONS] = "invalid_alert_destination"
+            else:
+                return self.async_create_entry(
+                    title="",
+                    data={
+                        **self.config_entry.options,
+                        CONF_ALERT_DESTINATIONS: list(dict.fromkeys(selected)),
+                    },
+                )
+        return self.async_show_form(
+            step_id="alerts",
+            data_schema=vol.Schema(
+                {
+                    vol.Optional(
+                        CONF_ALERT_DESTINATIONS,
+                        description={"suggested_value": selected},
+                    ): selector.SelectSelector(
+                        selector.SelectSelectorConfig(
+                            options=[
+                                selector.SelectOptionDict(value=value, label=label)
+                                for value, label in sorted(
+                                    destinations.items(), key=lambda item: item[1]
+                                )
+                            ],
+                            multiple=True,
+                        )
+                    )
                 }
             ),
             errors=errors,

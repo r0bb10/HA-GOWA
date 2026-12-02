@@ -49,7 +49,8 @@
           "add_recipient": "Add recipient",
           "edit_recipient": "Edit recipient",
           "remove_recipient": "Remove recipient",
-          "settings": "Phone number preferences"
+          "settings": "Phone number preferences",
+          "alerts": "Health alerts"
         }
       },
       "add_recipient": {
@@ -74,6 +75,11 @@
         "title": "Remove {name}?",
         "description": "This removes the recipient's notification entity. Automations targeting that entity must be updated. Nothing is removed from GOWA or WhatsApp."
       },
+      "alerts": {
+        "title": "GOWA health alerts",
+        "description": "Choose Companion App phones or direct external notification entities. HA-panel notifications and Repairs always remain enabled. Each destination is notified once per outage, including an outage already in progress when selected. Failed sends are not retried. GOWA recipients and notification groups are excluded. Leave empty for HA-panel alerts only.",
+        "data": {"alert_destinations": "Send alerts to"}
+      },
       "settings": {
         "title": "Phone number preferences",
         "description": "Optional two-letter country code, such as IT, GB or US, for national phone numbers. Leave empty to require international input. Existing recipients are already stored internationally and will not change. If input is ambiguous, use + followed by the country code.",
@@ -84,7 +90,8 @@
       "invalid_recipient": "Enter a non-empty name and a valid, unambiguous phone number. Use + and the country code if necessary.",
       "invalid_person": "Select an existing Home Assistant person.",
       "duplicate_phone": "This phone number is already configured as a recipient.",
-      "invalid_country": "Enter a valid two-letter country code or leave the field empty."
+      "invalid_country": "Enter a valid two-letter country code or leave the field empty.",
+      "invalid_alert_destination": "Choose an available Companion App phone or external notification entity."
     },
     "abort": {
       "no_recipients": "No recipients are configured yet. Choose Add recipient first.",

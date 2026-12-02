@@ -137,6 +137,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: GowaConfigEntry) -> Non
         hass, f"{DOMAIN}_{ISSUE_CONNECTION}_{entry.entry_id}"
     )
     hass.data.get(DOMAIN, {}).get("send_locks", {}).pop(entry.entry_id, None)
+    hass.data.get(DOMAIN, {}).get("alerted_destinations", {}).pop(entry.entry_id, None)
 
 
 async def async_send(coordinator: GowaCoordinator, phone: str, message: str) -> str:

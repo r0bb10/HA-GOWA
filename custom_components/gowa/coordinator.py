@@ -11,6 +11,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
+from .alerts import alert_destinations, async_send_alert
 from .api import (
     API_ERROR_MESSAGES,
     GowaApiError,
@@ -19,7 +20,7 @@ from .api import (
     GowaConnectionError,
     GowaStatus,
 )
-from .const import DOMAIN, ISSUE_CONNECTION, UPDATE_INTERVAL
+from .const import CONF_ALERT_DESTINATIONS, DOMAIN, ISSUE_CONNECTION, UPDATE_INTERVAL
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -84,6 +85,8 @@ class GowaCoordinator(DataUpdateCoordinator[GowaHealth]):
         self.send_lock = locks.setdefault(entry.entry_id, Lock())
         self.server_version: str | None = None
         self._notification_status: str | None = None
+        alerted = hass.data[DOMAIN].setdefault("alerted_destinations", {})
+        self._alerted_destinations: set[str] = alerted.setdefault(entry.entry_id, set())
         devices = dr.async_get(hass)
         if (
             device := devices.async_get_device_by_identifier(
@@ -125,6 +128,7 @@ class GowaCoordinator(DataUpdateCoordinator[GowaHealth]):
             ir.async_delete_issue(self.hass, DOMAIN, issue_id)
             persistent_notification.async_dismiss(self.hass, f"{DOMAIN}_{issue_id}")
             self._notification_status = None
+            self._alerted_destinations.clear()
         else:
             ir.async_create_issue(
                 self.hass,
@@ -147,6 +151,29 @@ class GowaCoordinator(DataUpdateCoordinator[GowaHealth]):
                     notification_id=f"{DOMAIN}_{issue_id}",
                 )
                 self._notification_status = status
+            configured = self.entry.options.get(CONF_ALERT_DESTINATIONS, [])
+            if configured:
+                reason = _HEALTH_ERROR_MESSAGES.get(status, "GOWA needs attention.")
+                available = alert_destinations(self.hass)
+                for destination in configured:
+                    if (
+                        destination in self._alerted_destinations
+                        or destination not in available
+                    ):
+                        continue
+                    self._alerted_destinations.add(destination)
+                    self.entry.async_create_background_task(
+                        self.hass,
+                        async_send_alert(
+                            self.hass,
+                            destination,
+                            f"GOWA needs attention — {self.entry.title}",
+                            f"{reason} "
+                            "WhatsApp notifications may not be available. "
+                            "Check Repairs in Home Assistant and the GOWA server.",
+                        ),
+                        "GOWA health alert",
+                    )
         return health
 
     def _update_version(self, version: str) -> None:
