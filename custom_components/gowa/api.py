@@ -4,6 +4,7 @@ import re
 from dataclasses import dataclass
 from ipaddress import ip_address
 from typing import Any
+from urllib.parse import quote
 
 import aiohttp
 from yarl import URL
@@ -127,6 +128,7 @@ class GowaClient:
         self.base_url = normalize_url(base_url)
         self._authorization = aiohttp.encode_basic_auth(username, password)
         self.device_id = device_id
+        self._status_path = "/app/status"
 
     async def _request(
         self,
@@ -138,7 +140,7 @@ class GowaClient:
     ) -> Any:
         headers = {"Authorization": self._authorization}
         if device_scoped and self.device_id:
-            headers["X-Device-Id"] = self.device_id
+            headers["X-Device-Id"] = quote(self.device_id, safe="")
         try:
             async with self._session.request(
                 method,
@@ -198,6 +200,8 @@ class GowaClient:
                 raise
             status = await self.async_status()
             return [GowaDevice(status.device_id, status.device_id)]
+        if isinstance(results, dict):
+            results = results.get("data")
         if not isinstance(results, list):
             raise GowaApiError
         devices = []
@@ -230,8 +234,20 @@ class GowaClient:
         return None
 
     async def async_status(self) -> GowaStatus:
-        """Read /app/status with the same device header used for sending."""
-        result = await self._request("GET", "/app/status", device_scoped=True)
+        """Read account status on v9 or v10 without managing the session."""
+        try:
+            result = await self._request("GET", self._status_path, device_scoped=True)
+        except GowaApiError as err:
+            if (
+                self._status_path != "/app/status"
+                or not self.device_id
+                or err.status not in (404, 405)
+                or err.code is not None
+            ):
+                raise
+            path = f"/devices/{quote(self.device_id, safe='')}/status"
+            result = await self._request("GET", path, device_scoped=True)
+            self._status_path = path
         if (
             not isinstance(result, dict)
             or not isinstance(result.get("device_id"), str)
