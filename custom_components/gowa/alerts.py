@@ -3,6 +3,7 @@
 import logging
 import re
 from asyncio import timeout
+from typing import Any
 
 from homeassistant.components.notify import NotifyEntityFeature
 from homeassistant.core import HomeAssistant, callback
@@ -50,14 +51,21 @@ def alert_destinations(hass: HomeAssistant) -> dict[str, str]:
 
 
 async def async_send_alert(
-    hass: HomeAssistant, destination: str, title: str, message: str
+    hass: HomeAssistant,
+    destination: str,
+    title: str,
+    message: str,
+    *,
+    tag: str | None = None,
 ) -> None:
     """A failed alert must never break polling or trigger an automatic resend."""
     if not is_alert_destination(hass, destination):
         return
-    data = {"title": title, "message": message}
+    data: dict[str, Any] = {"title": title, "message": message}
     if destination.startswith("action:"):
         service = destination.removeprefix("action:notify.")
+        if tag:
+            data["data"] = {"tag": tag}
     else:
         service = "send_message"
         entity_id = destination.removeprefix("entity:")
@@ -74,3 +82,21 @@ async def async_send_alert(
     except Exception:
         # Isolate third-party providers; their errors can contain private data.
         _LOGGER.warning("Could not deliver a GOWA health alert; no retry attempted")
+
+
+async def async_clear_alert(hass: HomeAssistant, destination: str, tag: str) -> None:
+    """Best-effort removal on Companion App destinations, never a recovery push."""
+    if not destination.startswith("action:") or not is_alert_destination(
+        hass, destination
+    ):
+        return
+    try:
+        async with timeout(15):
+            await hass.services.async_call(
+                "notify",
+                destination.removeprefix("action:notify."),
+                {"message": "clear_notification", "data": {"tag": tag}},
+                blocking=True,
+            )
+    except Exception:
+        _LOGGER.warning("Could not clear a GOWA health alert; no retry attempted")

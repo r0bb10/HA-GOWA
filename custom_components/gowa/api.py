@@ -11,8 +11,10 @@ from yarl import URL
 
 API_ERROR_MESSAGES = {
     "AUTHENTICATION_ERROR": "The WhatsApp account is disconnected or not logged in.",
-    "CROSS_SITE_REQUEST_BLOCKED": "GOWA blocked access due to an origin restriction.",
-    "DEVICE_NOT_FOUND": "The selected GOWA device no longer exists.",
+    "CROSS_SITE_REQUEST_BLOCKED": (
+        "GOWA blocked this connection. Check its allowed-origin settings."
+    ),
+    "DEVICE_NOT_FOUND": "The configured device was not found in GOWA.",
     "DEVICE_MANAGER_UNAVAILABLE": "GOWA's device manager is unavailable.",
     "WA_REACHOUT_TIMELOCK": "WhatsApp has restricted starting new chats.",
 }
@@ -137,6 +139,7 @@ class GowaClient:
         *,
         device_scoped: bool = False,
         payload: dict[str, str] | None = None,
+        form: aiohttp.FormData | None = None,
     ) -> Any:
         headers = {"Authorization": self._authorization}
         if device_scoped and self.device_id:
@@ -146,7 +149,7 @@ class GowaClient:
                 method,
                 f"{self.base_url}{path}",
                 headers=headers,
-                json=payload,
+                **({"data": form} if form is not None else {"json": payload}),
                 timeout=aiohttp.ClientTimeout(total=60 if method == "POST" else 10),
                 # Never forward credentials or a message to a redirect target.
                 allow_redirects=False,
@@ -277,6 +280,35 @@ class GowaClient:
             device_scoped=True,
             payload={"phone": str(phone), "message": str(message)},
         )
+        return self._accepted_message_id(result)
+
+    async def async_send_image(
+        self,
+        phone: str,
+        image: bytes,
+        caption: str = "",
+        compress: bool = False,
+        hd: bool = False,
+    ) -> str:
+        """Upload one PNG; HD overrides compression without a fallback resend."""
+        if not self.device_id:
+            raise GowaApiError
+        form = aiohttp.FormData()
+        form.add_field("phone", phone)
+        form.add_field("caption", caption)
+        if hd:
+            form.add_field("hd", "true")
+        else:
+            form.add_field("compress", "true" if compress else "false")
+        form.add_field("image", image, filename="image.png", content_type="image/png")
+        result = await self._request(
+            "POST", "/send/image", device_scoped=True, form=form
+        )
+        return self._accepted_message_id(result)
+
+    @staticmethod
+    def _accepted_message_id(result: Any) -> str:
+        """Missing confirmation is uncertain for text and image sends alike."""
         if (
             not isinstance(result, dict)
             or not isinstance(result.get("message_id"), str)

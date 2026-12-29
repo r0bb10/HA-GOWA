@@ -1,5 +1,7 @@
 """Home Assistant notifications and status through an existing GOWA server."""
 
+from collections.abc import Awaitable, Callable
+
 import probatio as vol
 from homeassistant.components import persistent_notification
 from homeassistant.config_entries import ConfigEntry
@@ -22,9 +24,11 @@ from .const import (
     DOMAIN,
     ISSUE_CONNECTION,
     PLATFORMS,
+    SERVICE_SEND_IMAGE,
     SERVICE_SEND_MESSAGE,
 )
 from .coordinator import GowaCoordinator
+from .image import read_image
 from .phone import normalize_phone
 
 type GowaConfigEntry = ConfigEntry[GowaCoordinator]
@@ -33,23 +37,43 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Register the dynamic-recipient action once, independent of entry reloads."""
+    """Register dynamic-recipient actions once, independent of entry reloads."""
 
     async def handle_send(call: ServiceCall) -> dict[str, str]:
-        entries = [
-            entry
-            for entry in hass.config_entries.async_loaded_entries(DOMAIN)
-            if not call.data.get("config_entry_id")
-            or entry.entry_id == call.data["config_entry_id"]
-        ]
-        if len(entries) != 1:
-            raise ServiceValidationError(
-                translation_domain=DOMAIN,
-                translation_key="select_connection",
-            )
-        coordinator = entries[0].runtime_data
+        coordinator = _select_coordinator(hass, call)
         message_id = await async_send(
             coordinator, call.data[CONF_PHONE], call.data["message"]
+        )
+        return {"message_id": message_id, "status": "accepted"}
+
+    async def handle_image(call: ServiceCall) -> dict[str, str]:
+        coordinator = _select_coordinator(hass, call)
+        try:
+            phone = normalize_phone(
+                call.data[CONF_PHONE],
+                coordinator.entry.options.get(CONF_DEFAULT_COUNTRY, ""),
+            )
+        except ValueError:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="invalid_phone"
+            ) from None
+        try:
+            image = await hass.async_add_executor_job(
+                read_image, call.data["image_path"]
+            )
+        except OSError, ValueError:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="invalid_image"
+            ) from None
+        message_id = await _async_send(
+            coordinator,
+            lambda: coordinator.client.async_send_image(
+                phone,
+                image,
+                call.data["caption"],
+                call.data["compress"],
+                call.data["hd"],
+            ),
         )
         return {"message_id": message_id, "status": "accepted"}
 
@@ -66,7 +90,39 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         ),
         supports_response=SupportsResponse.OPTIONAL,
     )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_SEND_IMAGE,
+        handle_image,
+        schema=vol.Schema(
+            {
+                vol.Required(CONF_PHONE): cv.string,
+                vol.Required("image_path"): cv.string,
+                vol.Optional("caption", default=""): cv.string,
+                vol.Optional("compress", default=False): cv.boolean,
+                vol.Optional("hd", default=False): cv.boolean,
+                vol.Optional("config_entry_id"): cv.string,
+            }
+        ),
+        supports_response=SupportsResponse.OPTIONAL,
+    )
     return True
+
+
+def _select_coordinator(hass: HomeAssistant, call: ServiceCall) -> GowaCoordinator:
+    """Use the same explicit-or-single-loaded connection for both send actions."""
+    entries = [
+        entry
+        for entry in hass.config_entries.async_loaded_entries(DOMAIN)
+        if not call.data.get("config_entry_id")
+        or entry.entry_id == call.data["config_entry_id"]
+    ]
+    if len(entries) != 1:
+        raise ServiceValidationError(
+            translation_domain=DOMAIN,
+            translation_key="select_connection",
+        )
+    return entries[0].runtime_data
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: GowaConfigEntry) -> bool:
@@ -138,10 +194,11 @@ async def async_remove_entry(hass: HomeAssistant, entry: GowaConfigEntry) -> Non
     )
     hass.data.get(DOMAIN, {}).get("send_locks", {}).pop(entry.entry_id, None)
     hass.data.get(DOMAIN, {}).get("alerted_destinations", {}).pop(entry.entry_id, None)
+    hass.data.get(DOMAIN, {}).get("alert_locks", {}).pop(entry.entry_id, None)
 
 
 async def async_send(coordinator: GowaCoordinator, phone: str, message: str) -> str:
-    """Shared sender for both actions; fail visibly and never retry a send."""
+    """Shared text sender for the action and notify entities; never retry."""
     try:
         phone = normalize_phone(
             phone, coordinator.entry.options.get(CONF_DEFAULT_COUNTRY, "")
@@ -152,9 +209,18 @@ async def async_send(coordinator: GowaCoordinator, phone: str, message: str) -> 
         raise ServiceValidationError(
             translation_domain=DOMAIN, translation_key="invalid_message_or_phone"
         ) from None
+    return await _async_send(
+        coordinator, lambda: coordinator.client.async_send_message(phone, message)
+    )
+
+
+async def _async_send(
+    coordinator: GowaCoordinator, send: Callable[[], Awaitable[str]]
+) -> str:
+    """Serialize all sends per connection and preserve uncertain-outcome errors."""
     try:
         async with coordinator.send_lock:
-            message_id = await coordinator.client.async_send_message(phone, message)
+            message_id = await send()
     except GowaError as err:
         if isinstance(err, GowaAuthError):
             coordinator.entry.async_start_reauth(coordinator.hass)

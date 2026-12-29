@@ -15,3 +15,32 @@ send_message:
       selector:
         text:
           multiline: true
+send_image:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: gowa
+    phone:
+      required: true
+      example: "+12025550123"
+      selector:
+        text:
+          type: tel
+    image_path:
+      required: true
+      example: "/share/turni/turni.png"
+      selector:
+        text:
+    caption:
+      selector:
+        text:
+          multiline: true
+    compress:
+      default: false
+      selector:
+        boolean:
+    hd:
+      default: false
+      selector:
+        boolean:

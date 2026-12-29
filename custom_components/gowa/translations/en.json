@@ -20,8 +20,8 @@
         "data_description": {"url": "IP/hostname with optional port and base path. Without a scheme, private IPs and local hostnames use HTTP; public hosts use HTTPS. Include http:// or https:// to override."}
       },
       "reauth_confirm": {
-        "title": "Authenticate with GOWA again",
-        "description": "GOWA rejected the credentials. Enter the connection details again. This does not pair or modify your WhatsApp session.",
+        "title": "Update GOWA credentials",
+        "description": "GOWA rejected the username or password. Enter your server credentials again. Your WhatsApp pairing is unchanged.",
         "data": {"url": "GOWA address", "username": "Username", "password": "Password"},
         "data_description": {"url": "IP/hostname with optional port and base path. Without a scheme, private IPs and local hostnames use HTTP; public hosts use HTTPS. Include http:// or https:// to override."}
       }
@@ -76,9 +76,9 @@
         "description": "This removes the recipient's notification entity. Automations targeting that entity must be updated. Nothing is removed from GOWA or WhatsApp."
       },
       "alerts": {
-        "title": "GOWA health alerts",
-        "description": "Choose Companion App phones or direct external notification entities. HA-panel notifications and Repairs always remain enabled. Each destination is notified once per outage, including an outage already in progress when selected. Failed sends are not retried. GOWA recipients and notification groups are excluded. Leave empty for HA-panel alerts only.",
-        "data": {"alert_destinations": "Send alerts to"}
+        "title": "Health alerts",
+        "description": "Alerts appear after four consecutive failed checks. Home Assistant alerts are always enabled and clear on recovery. Optionally select additional destinations below.\n\nCompanion App alerts are dismissed where supported; other external notifications remain.",
+        "data": {"alert_destinations": "Also notify"}
       },
       "settings": {
         "title": "Phone number preferences",
@@ -101,7 +101,7 @@
   "entity": {
     "binary_sensor": {
       "health": {
-        "name": "Health",
+        "name": "API health",
         "state_attributes": {"reason": {"name": "Failure reason"}}
       }
     },
@@ -124,6 +124,18 @@
     }
   },
   "services": {
+    "send_image": {
+      "name": "Send WhatsApp image",
+      "description": "Send a local PNG through GOWA. Success means accepted, not delivered or read. Sends are never automatically retried.",
+      "fields": {
+        "config_entry_id": {"name": "GOWA connection", "description": "Required if more than one GOWA connection is loaded."},
+        "phone": {"name": "Recipient phone", "description": "International number, with or without +. National input requires a default country."},
+        "image_path": {"name": "PNG path", "description": "Absolute path under /share/turni/ in Home Assistant. Regular PNG files only, maximum 10 MiB. Symlinks and parent-directory traversal are not allowed."},
+        "caption": {"name": "Caption", "description": "Optional text to send with the image."},
+        "compress": {"name": "Compress", "description": "Ask GOWA to compress the image. Off by default; ignored when HD is enabled."},
+        "hd": {"name": "HD", "description": "Ask GOWA for an HD rendition. Off by default; overrides Compress."}
+      }
+    },
     "send_message": {
       "name": "Send WhatsApp message",
       "description": "Send a text message to a dynamic phone number through GOWA. Success means accepted by GOWA, not delivered or read. Ambiguous failures are never automatically retried.",
@@ -135,6 +147,8 @@
     }
   },
   "exceptions": {
+    "invalid_phone": {"message": "Provide a valid, unambiguous phone number."},
+    "invalid_image": {"message": "Provide a readable regular PNG file under /share/turni/, no larger than 10 MiB. Symlinks and parent-directory traversal are not allowed."},
     "select_connection": {"message": "Select one loaded GOWA connection. If multiple connections exist, set the GOWA connection field."},
     "invalid_message_or_phone": {"message": "Provide a valid, unambiguous phone number and a non-empty message."},
     "send_failed": {"message": "WhatsApp send failed: {error} No automatic resend was attempted; check GOWA before retrying to avoid duplicates."},
@@ -143,7 +157,7 @@
   "issues": {
     "connection_problem": {
       "title": "GOWA needs attention",
-      "description": "The GOWA health check reports: {status}. Check the integration's status entities and the GOWA server. For authentication failures, update credentials through the reauthentication flow. For WhatsApp disconnection or logout, use GOWA's own management UI. This warning clears after a healthy poll."
+      "description": "{status} WhatsApp notifications may be unavailable. {guidance} This warning clears automatically when service recovers."
     }
   }
 }
