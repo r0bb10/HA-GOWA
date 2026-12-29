@@ -1,0 +1,19 @@
+name: GOWA
+description: Run the GOWA WhatsApp server on Home Assistant OS.
+version: "10.11.1"
+slug: gowa
+url: https://github.com/r0bb10/HA-GOWA/tree/main/gowa
+arch:
+  - amd64
+  - aarch64
+startup: services
+backup: cold
+ingress: true
+ingress_port: 8099
+panel_admin: true
+panel_icon: mdi:whatsapp
+image: "ghcr.io/r0bb10/ha-gowa"
+options:
+  password: ""
+schema:
+  password: password
