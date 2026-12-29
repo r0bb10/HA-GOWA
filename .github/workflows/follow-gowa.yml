@@ -36,12 +36,17 @@ jobs:
           image=$(sed -nE 's/^image: "(ghcr\.io\/[^"]+)"$/\1/p' "$config")
           tag=$(gh api "repos/$upstream/releases/latest" --jq .tag_name)
           [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          [[ "$current" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && -n "$image" ]]
-          version=${tag#v}
-          newest=$(printf '%s\n' "$current" "$version" | sort -V | tail -n 1)
-          if [[ "$newest" != "$version" ]]; then
+          [[ "$current" =~ ^([0-9]+\.[0-9]+\.[0-9]+)(\.[0-9]+)?$ && -n "$image" ]]
+          current_upstream=${BASH_REMATCH[1]}
+          upstream_version=${tag#v}
+          newest=$(printf '%s\n' "$current_upstream" "$upstream_version" | sort -V | tail -n 1)
+          if [[ "$newest" != "$upstream_version" ]]; then
             echo "The App is already ahead of upstream $tag."
             exit 0
+          fi
+          version=$current
+          if [[ "$upstream_version" != "$current_upstream" ]]; then
+            version=$upstream_version
           fi
 
           printf '%s' "$GH_TOKEN" |

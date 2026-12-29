@@ -1,6 +1,6 @@
 name: GOWA
 description: Run the GOWA WhatsApp server on Home Assistant OS.
-version: "10.11.1"
+version: "10.11.1.1"
 slug: gowa
 url: https://github.com/r0bb10/HA-GOWA/tree/main/gowa
 arch:

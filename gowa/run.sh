@@ -7,6 +7,8 @@ if ! password=$(jq -er '.password | strings | select(test("\\A[!-~]{16,}\\z") an
 fi
 
 install -d -m 0700 -o gowauser -g gowa /data/storages /data/statics
+install -d -m 0700 -o gowauser -g gowa /data/storages/ui
+install -m 0644 -o gowauser -g gowa /app/gowa-ui.html /data/storages/ui/index.html
 
 export APP_BASIC_AUTH="gowa:$password"
 export APP_STATICS_REQUIRE_AUTH=true
