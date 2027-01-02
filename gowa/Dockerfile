@@ -1,4 +1,4 @@
-FROM ghcr.io/aldinokemal/go-whatsapp-web-multidevice:v10.11.1@sha256:e2e179b4b61dc039a395a72b415173db6dc5e5f6492ebf47c26b2162542718d5
+FROM ghcr.io/aldinokemal/go-whatsapp-web-multidevice:v10.12.0@sha256:4e772c8e54be7bc5156221de9d1a71163caf820ea48bb4123c6ea26a433b123c
 
 RUN apk add --no-cache jq nginx \
     && ln -s /data/storages /app/storages \
